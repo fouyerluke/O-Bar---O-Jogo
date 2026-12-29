@@ -2,12 +2,13 @@
 const Som = (() => {
   let ctx = null, mudo = false, atual = '', devendo = false, parada = false;
   try { mudo = localStorage.getItem('obar-mudo') === '1'; } catch (e) { }
-  // Um tocador só para a abertura e as músicas: nunca há duas faixas ao mesmo tempo, e como ele começa
+  // Um tocador só para as músicas: nunca há duas faixas ao mesmo tempo, e como ele começa
   // no toque do PRESS START, o iPhone deixa trocar de faixa depois sem precisar de outro toque.
-  const vol = { intro: 1, tema: .6, saideira: .55 }, am = {}, url = {}, som = new Audio(); som.preload = 'auto'; som.preservesPitch = som.webkitPreservesPitch = false;
+  const vol = { tema: .6, saideira: .55 }, am = {}, url = {}, som = new Audio(); som.preload = 'auto'; som.preservesPitch = som.webkitPreservesPitch = false;
   for (const n in vol) { url[n] = 'audio/' + n + '.mp3'; fetch(url[n]).then(r => r.ok ? r.blob() : Promise.reject()).then(b => { url[n] = URL.createObjectURL(b); }).catch(() => { }); }
   const segue = () => { const n = atual; som.muted = mudo; som.play().then(() => { if (atual === n) devendo = false; }, e => { if (atual !== n || e.name === 'AbortError') return; if (url[n].startsWith('blob:')) { url[n] = 'audio/' + n + '.mp3'; som.src = url[n]; segue(); } else devendo = true; }); };
-  function faixa(n, vel = 1) { atual = n; parada = devendo = false; som.pause(); if (!n) return; som.src = url[n]; som.loop = n !== 'intro'; som.volume = vol[n]; som.defaultPlaybackRate = som.playbackRate = vel; segue(); }
+  function faixa(n, vel = 1) { parada = devendo = false; if (n && n === atual) { som.playbackRate = vel; segue(); return; } // já está nela: continua de onde está
+    atual = n; som.pause(); if (!n) return; som.src = url[n]; som.loop = true; som.volume = vol[n]; som.defaultPlaybackRate = som.playbackRate = vel; segue(); }
   for (const ev of ['touchend', 'click', 'keydown']) addEventListener(ev, () => { if (devendo && atual && !parada) segue(); }, { capture: true, passive: true }); // recusada? entra no próximo toque
   function liga() { if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
       for (const n of ['botao', 'cerveja', 'drink']) fetch('audio/' + n + '.mp3').then(r => r.arrayBuffer()).then(b => ctx.decodeAudioData(b)).then(b => { am[n] = b; }).catch(() => { }); }
@@ -24,7 +25,7 @@ const Som = (() => {
     rodada: () => [523, 659, 784, 1046].forEach((f, i) => nota(f, i * .09, .16)), pego: () => [440, 392, 330, 220].forEach((f, i) => nota(f, i * .17, .28, 'square', .1, f * .94)), nao: () => nota(150, 0, .1, 'square', .07, 110), palmas: () => { for (let i = 0; i < 110; i++) chiado(Math.random() * 3.4, .035, .07, 1700 + Math.random() * 1600); }
   };
   return {
-    liga, abertura() { faixa('intro'); }, fimAbertura() { if (atual === 'intro') faixa(''); }, fx: (n, ...a) => fx[n] && fx[n](...a), get mudo() { return mudo; },
+    liga, fx: (n, ...a) => fx[n] && fx[n](...a), get mudo() { return mudo; },
     musica: faixa, vel(v) { som.playbackRate = v; }, pausa(p) { parada = p; if (!atual) return; p ? som.pause() : segue(); },
     alterna() { mudo = !mudo; som.muted = mudo; try { localStorage.setItem('obar-mudo', mudo ? '1' : '0'); } catch (e) { } return mudo; }
   };

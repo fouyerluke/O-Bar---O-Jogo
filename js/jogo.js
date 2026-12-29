@@ -38,8 +38,8 @@ $('corte').addEventListener('pointerdown', e => { e.preventDefault(); acao(); })
 
 // ---------- abertura: o logo do Improclube se montando em pixels ----------
 const abC = $('abertura'), abG = abC.getContext('2d'), miudo = document.createElement('canvas'), miG = miudo.getContext('2d');
-function comecaAbertura() { Som.liga(); Som.abertura(); abre = 0; mostra('intro'); desenhaAbertura(); }
-function fimAbertura() { if (tela !== 'intro') return; Som.fimAbertura(); mostra('menu'); Som.musica('tema'); }
+function comecaAbertura() { Som.liga(); Som.musica('tema'); abre = 0; mostra('intro'); desenhaAbertura(); }
+function fimAbertura() { if (tela !== 'intro') return; mostra('menu'); }
 function desenhaAbertura() {
   const r = abC.getBoundingClientRect(), d = window.devicePixelRatio || 1, w = Math.round(r.width * d), h = Math.round(r.height * d); if (!w) return; if (abC.width !== w || abC.height !== h) { abC.width = w; abC.height = h; }
   const t = abre, k = clamp(t / 1.7, 0, 1), base = Math.max(1, Math.floor(Math.min(w / 190, h / 290))), z = base * (1 + (1 - k) ** 2 * (calmo ? 0 : 1.1)), bl = [90, 58, 38, 25, 16, 10, 6, 3, 1][Math.min(8, Math.floor(k * 9))] * base;
