@@ -60,7 +60,9 @@ function anda(o, tx, ty, v, dt) { // vai até o alvo contornando mesas
   let x = tx - o.x, y = (ty - o.y) * 1.25; const n = Math.hypot(x, y); if (n < 2) { o.mov = false; return n; } x /= n; y /= n;
   for (const m of MESAS) { const a = (m.x - o.x) / (m.rx + 14), b = (m.y - o.y) / (m.ry + 12), d = Math.hypot(a, b), nd = Math.hypot(m.x - o.x, m.y - o.y); if (d < 1.7 && nd < n + 10 && a * x + b * y > 0) { const c = -b, e = a, s = c * x + e * y >= 0 ? 1 : -1, f = (1.7 - d) * 1.9; x += c * s * f; y += e * s * f; const k = Math.hypot(x, y); x /= k; y /= k; } }
   if (o.y < BALCAO.y + 14 && tx < BALCAO.x + 10 && o.x > BALCAO.x) { x = -.15; y = 1; }
-  o.x += x * v * dt; o.y += y * v * .8 * dt; barra(o); o.sx = (o.sx || 0) * .85 + x * .15; o.sy = (o.sy || 0) * .85 + y * .15; vira(o, o.sx, o.sy); o.mov = true; return n;
+  o.x += x * v * dt; o.y += y * v * .8 * dt; barra(o); o.sx = (o.sx || 0) * .85 + x * .15; o.sy = (o.sy || 0) * .85 + y * .15;
+  const dir = o.dir, olha = o.olha; vira(o, o.sx, o.sy); if (o.dir !== dir || o.olha !== olha) { if (relogio < (o.trava || 0)) { o.dir = dir; o.olha = olha; } else o.trava = relogio + .28; } // sem tremer de um lado para o outro
+  o.mov = true; return n;
 }
 const dist = (a, b) => Math.hypot(a.x - b.x, (a.y - b.y) * 1.35);
 function lugar(longe = [], min = 90) { let p; for (let i = 0; i < 60; i++) { p = { x: rand(84, 1036), y: rand(CHAO + 26, FIM - 14) }; const q = { ...p }; barra(q, 18); if (Math.hypot(q.x - p.x, q.y - p.y) > 1) continue; if (longe.every(o => dist(o, p) > min)) break; } barra(p, 18); return p; }
@@ -78,12 +80,37 @@ function iniciar(modo, noite = 1, antes) {
   S.p = { id: fiado ? op.quem : 'marcell', x: 600, y: 330, dir: 1, olha: 'frente', f: 0, inv: 1, z: 0 }; S.m = { id: 'marcell', x: 340, y: 285, dir: 1, olha: 'corre', f: 0, st: 'caca', t: 0, inv: 6, alvo: { x: 600, y: 300 } };
   refazFundo(); mostra('jogo'); $('jogo').dataset.modo = modo;
   if (fiado) { S.npcs = plateia(op.quem); for (let i = 0; i < 4; i++) poeCerveja(); faixa(noite > 1 ? 'Noite ' + noite : 'Beba fiado!', 'Não deixe o Marcell te pegar'); Som.musica('tema'); }
-  else { S.p.x = 340; for (let i = 0; i < 5; i++) poeCliente(); faixa('Saideira!', 'Bote todo mundo pra fora'); Som.musica('saideira'); }
+  else { S.p.x = 340; S.p.inv = 0; for (let i = 0; i < 5; i++) poeCliente(); faixa('Saideira!', 'Bote todo mundo pra fora'); Som.musica('saideira'); }
   cam.x = S.p.x - vw / 2; cam.y = S.p.y - vh * .6; placar();
 }
 function fase(f) { S.fase = f; S.ft = 0; }
 const poeCerveja = () => S.cervejas.push({ ...lugar([S.p, ...S.cervejas, ...S.drinks], 85), t: 0 });
-function poeCliente() { const usados = S.npcs.map(n => n.id), l = ELENCO.filter(e => !usados.includes(e.id)); S.npcs.push({ id: sorteia(l).id, ...lugar([S.p], 230), dir: -1, olha: 'frente', st: 'foge', f: rand(0, 6), folego: 1, inv: .6 }); }
+function poeCliente() {
+  const usados = S.npcs.map(n => n.id), l = ELENCO.filter(e => !usados.includes(e.id)), vivos = S.npcs.filter(n => n.st !== 'fora');
+  S.npcs.push({ id: sorteia(l).id, ...lugar([S.p, ...vivos], 210), dir: Math.random() < .5 ? 1 : -1, olha: 'frente', st: 'foge', f: rand(0, 6), folego: 1, inv: .6, medo: rand(125, 175), posto: rand(0, 40) | 0, passeio: rand(2, 6) });
+}
+// cada cliente foge para um canto só seu: longe do Marcell e longe dos outros
+function refugio(n) {
+  const p = S.p, fx = n.x - p.x, fy = n.y - p.y, fn = Math.hypot(fx, fy) || 1; let melhor = null, nota = -1e9;
+  for (let i = 0; i < 18; i++) {
+    const c = { x: rand(80, MW - 80), y: rand(CHAO + 22, FIM - 14) }; barra(c, 18); const cx = c.x - n.x, cy = c.y - n.y, cn = Math.hypot(cx, cy); if (cn < 90) continue;
+    let v = Math.min(dist(c, p), 420) + 150 * (cx * fx + cy * fy) / (cn * fn) - cn * .3 + rand(0, 60); for (const o of S.npcs) if (o !== n && o.st !== 'fora') v -= Math.max(0, 230 - dist(c, o.vai || o)) * 1.5;
+    if (v > nota) { nota = v; melhor = c; }
+  }
+  return melhor || lugar([p], 200);
+}
+function foge(n, d, dt) {
+  const p = S.p, v = VEL * Math.min(1.12, .8 + S.it.cliente * .009); n.tv = (n.tv || 0) - dt; n.passeio -= dt; if (d < n.medo) n.susto = 1; else if (d > n.medo + 90 && n.susto) { n.susto = 0; n.vai = null; n.passeio = rand(1.5, 5); }
+  if (n.susto) {
+    n.folego = Math.max(0, n.folego - dt * .22); const vx = n.vai ? n.vai.x - n.x : 0, vy = n.vai ? n.vai.y - n.y : 0, vn = Math.hypot(vx, vy);
+    if (!n.vai || n.lento || vn < 14 || (n.tv <= 0 && (vx * (p.x - n.x) + vy * (p.y - n.y)) / ((vn || 1) * (Math.hypot(p.x - n.x, p.y - n.y) || 1)) > .35)) { n.vai = refugio(n); n.tv = .6; n.lento = 0; }
+    anda(n, n.vai.x, n.vai.y, v * (n.folego < .25 ? .55 : 1), dt);
+  } else {
+    n.folego = Math.min(1, n.folego + dt * .3); if (n.passeio <= 0) { n.vai = refugio(n); n.lento = 1; n.passeio = rand(5, 9); }
+    if (n.vai && n.lento) { if (dist(n, n.vai) < 14) n.vai = null; else anda(n, n.vai.x, n.vai.y, VEL * .4, dt); }
+  }
+  for (const o of S.npcs) if (o !== n && o.st !== 'fora') { const e = dist(n, o); if (e < 72) { const f = (72 - e) * 1.6 * dt; n.x += (n.x - o.x || 1) / (e || 1) * f; n.y += (n.y - o.y) / (e || 1) * f; barra(n); } }
+}
 
 function acao() { // cortar a luz: o Marcell te perde
   if (tela !== 'jogo' || !S) return; if (S.fase === 'palco') { if (S.ft > 2) fim(true); return; }
@@ -142,7 +169,7 @@ function passoExpulsa(dt) {
   for (const n of S.npcs) {
     n.f += dt; n.inv -= dt; if (n.st === 'fora') { n.t += dt; n.x += n.vx * dt; n.z = Math.sin(Math.min(1, n.t / .9) * Math.PI) * 90; n.y -= 60 * dt; continue; }
     const d = dist(n, p); n.mov = false;
-    if (d < 210) { const v = VEL * Math.min(1.12, .8 + S.it.cliente * .009) * (n.folego < .25 ? .55 : 1); n.folego = Math.max(0, n.folego - dt * .22); let ax = (n.x - p.x) / d, ay = (n.y - p.y) / d; const mx = n.x < 134 ? 1 : n.x > MW - 134 ? -1 : 0, my = n.y < CHAO + 40 ? 1 : n.y > FIM - 40 ? -1 : 0; ax += mx * 1.1; ay += my * .9; if (mx && Math.abs(ay) < .4) ay += (n.y > 330 ? -1 : 1) * .9; anda(n, n.x + ax * 80, n.y + ay * 80, v, dt); } else n.folego = Math.min(1, n.folego + dt * .3);
+    foge(n, d, dt);
     if (d < 30 && n.inv <= 0) { n.st = 'fora'; n.t = 0; n.vx = (n.x > 560 ? 1 : -1) * 300; n.dir = n.vx > 0 ? 1 : -1; p.dir = n.x > p.x ? 1 : -1; p.pega = .35; S.it.cliente++; S.conta += 30; const b = Math.max(.8, 3.2 - S.it.cliente * .07); S.tempo = Math.min(60, S.tempo + b); Som.fx('bate'); Som.fx('cerveja', S.it.cliente % 12); flut(n.x, n.y - 90, `+${b.toFixed(1).replace('.', ',')} s`, '#ffd34d'); brilho(n.x, n.y - 20, ['#ffd34d', '#fff'], 12); placar(); }
   }
   S.npcs = S.npcs.filter(n => !(n.st === 'fora' && n.t > 1.1)); while (S.npcs.length < 5) poeCliente();
@@ -159,7 +186,7 @@ const sombra = (x, y, r = 19, a = .36) => { g.fillStyle = `rgba(40,6,24,${a})`; 
 const quieto = o => o.olha === 'corre' ? 'parado' : 'fparado';
 function poseP() { const p = S.p; if (S.modo === 'saideira') return p.pega > 0 ? 'aponta' : p.mov ? p.olha : quieto(p); if (S.fase === 'pego') return 'susto'; if (S.efeito?.d.id === 'voa') return 'mergulho'; if (S.fase === 'saideira' && !p.mov) return 'danca'; return p.mov ? p.olha : S.seqT > 2.2 ? 'bebe' : quieto(p); }
 function poseM() { const m = S.m; return { tonto: 'coca', anota: 'caneca', aviso: 'aponta', investe: 'mergulho', cobra: 'brinde', danca: 'danca' }[m.st] || (m.st === 'perdido' && !m.mov ? 'coca' : m.mov ? m.olha : 'fparado'); }
-function poseN(n) { if (n.st === 'danca' || (S.riso > 0 && n.st === 'mesa')) return 'danca'; if (n.st === 'fora') return 'susto'; if (n.st === 'foge') return n.mov ? n.olha : 'fparado'; return naMesa(n.f, n); }
+function poseN(n) { if (n.st === 'danca' || (S.riso > 0 && n.st === 'mesa')) return 'danca'; if (n.st === 'fora') return 'susto'; if (n.st === 'foge') return n.mov ? n.olha : n.susto ? 'fparado' : naMesa(n.f, n); return naMesa(n.f, n); }
 const PAPO = ['caneca', 'caneca', 'bebe', 'caneca', 'brinde', 'ri', 'caneca', 'bebe', 'ri', 'parado'], naMesa = (f, n) => n.fuma ? (Math.sin(f * .5 + n.posto) > .7 ? 'ri' : 'parado') : PAPO[Math.floor(f / 1.7 + (n.posto >> 1) * 3 + (n.posto & 1) * 5) % PAPO.length];
 function mundo() {
   const vx = Math.round(cam.x), vy = Math.round(cam.y); g.imageSmoothingEnabled = false; g.fillStyle = '#14060d'; g.fillRect(0, 0, vw, vh); g.save(); g.translate(-vx, -vy); g.drawImage(fundo, 0, 0);
